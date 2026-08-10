@@ -515,5 +515,91 @@ def magmp_fixedpoint3d(state,
     state_new = np.array([W,Q,R,S])
     return state_new
 
+
+
+
+
+def magmp_fixedpoint3dnew1(state,
+                     h, 
+                     steps=100, 
+                     hamiltonian=solve_mhd, 
+                     time=None, 
+                     forcing=None, 
+                     stats=None,
+                     callback=None,
+                     tol=10**(-13), 
+                     maxit=10, 
+                     minit=1, 
+                     verbatim=False, 
+                     reinitialize=False):
+    W = state[0,:,:]
+    Q = state[1,:,:]
+    R = state[2,:,:]
+    S = state[3,:,:]
+    tilde_W = W
+    tilde_Q = Q
+    tilde_R = R
+    tilde_S = S
+    N_matr = np.shape(W)[0]
+    I_N = np.eye(N_matr)
+
+    for j in range(steps):
+        tilde_W = W
+        tilde_Q = Q
+        tilde_R = R
+        tilde_S = S
+        for i in range(15):
+            tilde_Psi = solve_poisson(tilde_W)
+            tilde_J = laplace(tilde_S)
+            K = tilde_S@tilde_R-tilde_R@tilde_S+h**2/4*(tilde_R@tilde_Psi@tilde_Psi@tilde_S-tilde_S@tilde_Psi@tilde_Psi@tilde_R)
+            M = -tilde_S@tilde_Q+tilde_Q@tilde_S+h**2/4*(tilde_S@tilde_Psi@tilde_Psi@tilde_Q-tilde_Q@tilde_Psi@tilde_Psi@tilde_S)
+            #cubic_h = (I_N+h/2*tilde_Psi)@K@(I_N-h/2*tilde_Psi)
+            rhs_S = (I_N+h/2*tilde_Psi)@tilde_S@(I_N-h/2*tilde_Psi)
+            rhs_Q = (I_N+h/2*tilde_Psi)@(tilde_Q-h/2*K)@(I_N-h/2*tilde_Psi)
+            rhs_R = (I_N+h/2*tilde_Psi)@(tilde_R+h/2*M)@(I_N-h/2*tilde_Psi)-h*np.linalg.inv(I_N-h/2*tilde_Psi)@tilde_Psi@tilde_S@(I_N-h/2*tilde_Psi)+h*(I_N+h/2*tilde_Psi)@tilde_S@tilde_Psi@np.linalg.inv(I_N+h/2*tilde_Psi)
+            rhs_W = (I_N+h/2*tilde_Psi)@(tilde_W-h*K)@(I_N-h/2*tilde_Psi)-h/2*(tilde_S@tilde_J-tilde_J@tilde_S)-h*(tilde_Q@tilde_Psi-tilde_Psi@tilde_Q)-h**2/4*(tilde_J@tilde_S@tilde_Psi+tilde_Psi@tilde_S@tilde_J+4*tilde_Psi@tilde_Q@tilde_Psi)
+            
+            tilde_S = tilde_S-(rhs_S-S)
+            tilde_Q = tilde_Q-(rhs_Q-Q)
+            tilde_R = tilde_R-(rhs_R-R)
+            tilde_W = tilde_W-(rhs_W-W)
+            
+            #tilde_W = W+h/2*(tilde_W@tilde_Psi-tilde_Psi@tilde_W)+h**2/4*tilde_Psi@tilde_W@tilde_Psi+h/2*(tilde_S@tilde_J-tilde_J@tilde_S)+h*(tilde_Q@tilde_Psi-tilde_Psi@tilde_Q)+h**2/4*(tilde_J@tilde_S@tilde_Psi+tilde_Psi@tilde_S@tilde_J+tilde_Psi@(4*tilde_Q)@tilde_Psi)+h*cubic_h
+            
+            #tilde_Q = Q+h/2*(tilde_Q@tilde_Psi-tilde_Psi@tilde_Q)+h/2*cubic_h+h**2/4*tilde_Psi@tilde_Q@tilde_Psi
+            
+            #tilde_R = R+h/2*(tilde_R@tilde_Psi-tilde_Psi@tilde_R)+h**2/4*tilde_Psi@tilde_R@tilde_Psi+h/2*(I_N+h/2*tilde_Psi)@M@(I_N-h/2*tilde_Psi)+h*np.linalg.inv(I_N-h/2*tilde_Psi)@tilde_Psi@tilde_S@(I_N-h/2*tilde_Psi)-h*(I_N+h/2*tilde_Psi)@tilde_S@tilde_Psi@np.linalg.inv(I_N+h/2*tilde_Psi)
+            #tilde_R = R+h/2*(tilde_R@tilde_Psi-tilde_Psi@tilde_R)+h**2/4*tilde_Psi@tilde_R@tilde_Psi+h/2*(I_N+h/2*tilde_Psi)@M@(I_N-h/2*tilde_Psi)+h*(I_N+h/2*tilde_Psi)@tilde_Psi@tilde_S@(I_N-h/2*tilde_Psi)-h*(I_N+h/2*tilde_Psi)@tilde_S@tilde_Psi@(I_N-h/2*tilde_Psi)
+            
+        
+        tilde_W = (tilde_W-tilde_W.conj().T)/2
+        tilde_Q = (tilde_Q-tilde_Q.conj().T)/2
+        tilde_R = (tilde_R-tilde_R.conj().T)/2
+        tilde_S = (tilde_S-tilde_S.conj().T)/2
+        
+        h = -h
+        
+        tilde_Psi = solve_poisson(tilde_W)
+        tilde_J = laplace(tilde_S)
+        K = tilde_S@tilde_R-tilde_R@tilde_S+h**2/4*(tilde_R@tilde_Psi@tilde_Psi@tilde_S-tilde_S@tilde_Psi@tilde_Psi@tilde_R)
+        M = -tilde_S@tilde_Q+tilde_Q@tilde_S+h**2/4*(tilde_S@tilde_Psi@tilde_Psi@tilde_Q-tilde_Q@tilde_Psi@tilde_Psi@tilde_S)
+        
+        rhs_S = (I_N+h/2*tilde_Psi)@tilde_S@(I_N-h/2*tilde_Psi)
+        rhs_Q = (I_N+h/2*tilde_Psi)@(tilde_Q-h/2*K)@(I_N-h/2*tilde_Psi)
+        rhs_R = (I_N+h/2*tilde_Psi)@(tilde_R+h/2*M)@(I_N-h/2*tilde_Psi)-h*np.linalg.inv(I_N-h/2*tilde_Psi)@tilde_Psi@tilde_S@(I_N-h/2*tilde_Psi)+h*(I_N+h/2*tilde_Psi)@tilde_S@tilde_Psi@np.linalg.inv(I_N+h/2*tilde_Psi)
+        rhs_W = (I_N+h/2*tilde_Psi)@(tilde_W-h*K)@(I_N-h/2*tilde_Psi)-h/2*(tilde_S@tilde_J-tilde_J@tilde_S)-h*(tilde_Q@tilde_Psi-tilde_Psi@tilde_Q)-h**2/4*(tilde_J@tilde_S@tilde_Psi+tilde_Psi@tilde_S@tilde_J+4*tilde_Psi@tilde_Q@tilde_Psi)
+        
+        S = rhs_S
+        R = rhs_R
+        #R = (I_N+h/2*tilde_Psi)@tilde_R@(I_N-h/2*tilde_Psi)-h/2*(I_N+h/2*tilde_Psi)@M@(I_N-h/2*tilde_Psi)-h*(I_N+h/2*tilde_Psi)@tilde_Psi@tilde_S@(I_N-h/2*tilde_Psi)+h*(I_N+h/2*tilde_Psi)@tilde_S@tilde_Psi@(I_N-h/2*tilde_Psi)
+        Q = rhs_Q
+        W = rhs_W
+        
+        h = -h
+        
+        state_new = np.array([W,Q,R,S])
+    return state_new
+
 # Default magnetic integrator
+#magmp = magmp_fixedpoint3dnew1
 magmp = magmp_fixedpoint3d
